@@ -1,0 +1,21 @@
+{
+  "additionalProperties": false,
+  "description": "Compensation: the reservation of a failed order went back to stock.",
+  "properties": {
+    "order_id": {
+      "format": "uuid",
+      "title": "Order Id",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "order_id",
+    "reason"
+  ],
+  "title": "inventory.stock_released v1",
+  "type": "object"
+}

@@ -1,0 +1,28 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "format": "uuid",
+      "title": "Order Id",
+      "type": "string"
+    },
+    "missing_skus": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Missing Skus",
+      "type": "array"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "order_id",
+    "missing_skus",
+    "reason"
+  ],
+  "title": "inventory.stock_reservation_failed v1",
+  "type": "object"
+}

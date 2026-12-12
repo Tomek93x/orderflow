@@ -1,0 +1,77 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "orderflow"
+version = "0.1.0"
+description = "Event-driven order system: four FastAPI services, RabbitMQ, transactional outbox and a choreographed saga."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic-settings>=2.6",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30",
+    "alembic>=1.14",
+    "aio-pika>=9.5",
+    "httpx>=0.28",
+    "jinja2>=3.1",
+    "itsdangerous>=2.2",
+    "python-multipart>=0.0.18",
+    "prometheus-client>=0.21",
+    "tzdata>=2024.1",  # zoneinfo data on Windows (Europe/Warsaw)
+]
+
+[project.scripts]
+orderflow = "orderflow.cli:main"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "respx>=0.21",
+    "testcontainers[postgres,rabbitmq]>=4.9",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+# README screenshots: python scripts/screenshots.py
+screenshots = ["playwright>=1.49"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/orderflow"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+markers = ["integration: needs Docker (testcontainers: Postgres, RabbitMQ)"]
+
+[tool.coverage.run]
+source = ["orderflow"]
+branch = true
+relative_files = true
+
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "ASYNC", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*", "aiormq.*"]
+ignore_missing_imports = true

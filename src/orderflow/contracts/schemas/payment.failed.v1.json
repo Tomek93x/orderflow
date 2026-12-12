@@ -1,0 +1,25 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "format": "uuid",
+      "title": "Order Id",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    }
+  },
+  "required": [
+    "order_id",
+    "reason",
+    "provider"
+  ],
+  "title": "payment.failed v1",
+  "type": "object"
+}

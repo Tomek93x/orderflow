@@ -1,0 +1,31 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "format": "uuid",
+      "title": "Order Id",
+      "type": "string"
+    },
+    "channel": {
+      "const": "email",
+      "title": "Channel",
+      "type": "string"
+    },
+    "template": {
+      "title": "Template",
+      "type": "string"
+    },
+    "recipient": {
+      "title": "Recipient",
+      "type": "string"
+    }
+  },
+  "required": [
+    "order_id",
+    "channel",
+    "template",
+    "recipient"
+  ],
+  "title": "notification.sent v1",
+  "type": "object"
+}
