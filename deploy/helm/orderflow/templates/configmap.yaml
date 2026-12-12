@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "orderflow.fullname" . }}-config
+  labels: {{- include "orderflow.labels" . | nindent 4 }}
+data:
+  {{- range $key, $value := .Values.config }}
+  {{- if not (kindIs "invalid" $value) }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+  {{- end }}
+  {{- $full := include "orderflow.fullname" . }}
+  ORDERFLOW_ORDERS_URL: "http://{{ $full }}-orders"
+  ORDERFLOW_INVENTORY_URL: "http://{{ $full }}-inventory"
+  ORDERFLOW_PAYMENTS_URL: "http://{{ $full }}-payments"
+  ORDERFLOW_NOTIFICATIONS_URL: "http://{{ $full }}-notifications"
+  ORDERFLOW_SELF_URL: "http://{{ $full }}-web"

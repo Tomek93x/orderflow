@@ -1,0 +1,6 @@
+apiVersion: v2
+name: orderflow
+description: OrderFlow - event-driven order system (4 FastAPI services, web front end, RabbitMQ)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

@@ -1,0 +1,7 @@
+OrderFlow {{ .Values.image.tag }} installed.
+
+  Shop:        https://{{ .Values.ingress.host }}
+  Pods:        kubectl -n {{ .Release.Namespace }} get pods
+  RabbitMQ UI: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "orderflow.fullname" . }}-rabbitmq 15672:15672
+               then http://localhost:15672 (user/password from the Secret {{ .Values.secrets.name }})
+  Demo reset:  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "orderflow.fullname" . }}-demo-reset reset-now

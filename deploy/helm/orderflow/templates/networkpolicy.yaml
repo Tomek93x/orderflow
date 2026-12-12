@@ -1,0 +1,34 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $full := include "orderflow.fullname" . }}
+# Default: nothing from outside the namespace reaches the pods of this release...
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $full }}-internal-only
+  labels: {{- include "orderflow.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}  # any pod in this namespace
+---
+# ...except Traefik reaching the web front end (the only public component).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $full }}-web-from-ingress
+  labels: {{- include "orderflow.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "orderflow.selector" (dict "root" . "component" "web") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+      ports:
+        - {port: 8000, protocol: TCP}
+{{- end }}

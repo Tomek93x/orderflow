@@ -1,0 +1,40 @@
+{{- if .Values.demoReset.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "orderflow.fullname" . }}-demo-reset
+  labels: {{- include "orderflow.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.demoReset.schedule | quote }}
+  timeZone: {{ .Values.demoReset.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            {{- include "orderflow.selector" (dict "root" . "component" "demo-reset") | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          securityContext: {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: reset
+              image: {{ include "orderflow.image" . }}
+              command: ["orderflow", "reset-demo"]
+              envFrom:
+                - configMapRef: {name: {{ include "orderflow.fullname" . }}-config}
+              env:
+                - name: ORDERFLOW_ADMIN_TOKEN
+                  valueFrom: {secretKeyRef: {name: {{ .Values.secrets.name }}, key: ORDERFLOW_ADMIN_TOKEN}}
+              securityContext: {{- toYaml .Values.securityContext | nindent 16 }}
+              resources:
+                requests: {cpu: 10m, memory: 48Mi}
+                limits: {memory: 96Mi}
+{{- end }}

@@ -1,0 +1,8 @@
+# Production values for orderflow.tomaszherman.eu on the shared server (docs/deploy.md).
+# Secrets (database URLs, RabbitMQ credentials, tokens) live in the Secret orderflow-secrets.
+ingress:
+  host: orderflow.tomaszherman.eu
+  tls:
+    clusterIssuer: letsencrypt-prod
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: infra-redirect-https@kubernetescrd

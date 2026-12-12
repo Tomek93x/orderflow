@@ -1,0 +1,127 @@
+{{- if .Values.rabbitmq.enabled }}
+{{- $full := include "orderflow.fullname" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $full }}-rabbitmq
+  labels: {{- include "orderflow.labels" . | nindent 4 }}
+data:
+  rabbitmq.conf: |
+    vm_memory_high_watermark.absolute = {{ .Values.rabbitmq.memoryHighWatermark }}
+    disk_free_limit.absolute = 256MB
+    # The management UI listens inside the cluster only (no Ingress): kubectl port-forward.
+    management.tcp.port = 15672
+    loopback_users = none
+  enabled_plugins: |
+    [rabbitmq_management,rabbitmq_prometheus].
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $full }}-rabbitmq
+  labels:
+    {{- include "orderflow.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rabbitmq
+spec:
+  type: ClusterIP
+  selector: {{- include "orderflow.selector" (dict "root" . "component" "rabbitmq") | nindent 4 }}
+  ports:
+    - {name: amqp, port: 5672, targetPort: amqp}
+    - {name: management, port: 15672, targetPort: management}
+    - {name: metrics, port: 15692, targetPort: metrics}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $full }}-rabbitmq
+  labels:
+    {{- include "orderflow.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rabbitmq
+spec:
+  serviceName: {{ $full }}-rabbitmq
+  replicas: 1
+  selector:
+    matchLabels: {{- include "orderflow.selector" (dict "root" . "component" "rabbitmq") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "orderflow.selector" (dict "root" . "component" "rabbitmq") | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Values.rabbitmq.memoryHighWatermark | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "15692"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        # Re-applying fsGroup on every restart would make .erlang.cookie group-readable, and
+        # RabbitMQ refuses to start with such a cookie.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      terminationGracePeriodSeconds: 30
+      initContainers:
+        - name: cookie-permissions
+          image: {{ .Values.rabbitmq.image }}
+          command: ["sh", "-c", "if [ -f /var/lib/rabbitmq/.erlang.cookie ]; then chmod 600 /var/lib/rabbitmq/.erlang.cookie; fi"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 32Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/rabbitmq}
+      containers:
+        - name: rabbitmq
+          image: {{ .Values.rabbitmq.image }}
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              valueFrom: {secretKeyRef: {name: {{ .Values.secrets.name }}, key: RABBITMQ_USER}}
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom: {secretKeyRef: {name: {{ .Values.secrets.name }}, key: RABBITMQ_PASSWORD}}
+            # A fixed node name: the data directory stays valid when the pod is recreated.
+            - {name: RABBITMQ_NODENAME, value: rabbit@localhost}
+            # No scheduler busy-waiting: an idle broker should not burn CPU on a shared server.
+            - {name: RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS, value: "+sbwt none +sbwtdcpu none +sbwtdio none"}
+          ports:
+            - {name: amqp, containerPort: 5672}
+            - {name: management, containerPort: 15672}
+            - {name: metrics, containerPort: 15692}
+          readinessProbe:
+            exec: {command: ["rabbitmq-diagnostics", "-q", "check_port_connectivity"]}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 10
+          livenessProbe:
+            exec: {command: ["rabbitmq-diagnostics", "-q", "status"]}
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources: {{- toYaml .Values.rabbitmq.resources | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/rabbitmq}
+            - {name: config, mountPath: /etc/rabbitmq/rabbitmq.conf, subPath: rabbitmq.conf}
+            - {name: config, mountPath: /etc/rabbitmq/enabled_plugins, subPath: enabled_plugins}
+      volumes:
+        - name: config
+          configMap: {name: {{ $full }}-rabbitmq}
+        {{- if not .Values.rabbitmq.persistence.enabled }}
+        - {name: data, emptyDir: {}}
+        {{- end }}
+  {{- if .Values.rabbitmq.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.rabbitmq.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests: {storage: {{ .Values.rabbitmq.persistence.size }}}
+  {{- end }}
+{{- end }}

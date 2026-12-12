@@ -1,0 +1,103 @@
+{{- $root := . -}}
+{{- $full := include "orderflow.fullname" . -}}
+{{- range $name, $c := .Values.components }}
+{{- $dbKey := printf "%s_DATABASE_URL" (upper $name) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $full }}-{{ $name }}
+  labels:
+    {{- include "orderflow.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  replicas: {{ $c.replicas }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: {{- include "orderflow.selector" (dict "root" $root "component" $name) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "orderflow.selector" (dict "root" $root "component" $name) | nindent 8 }}
+        orderflow/rabbitmq-client: "true"
+      annotations:
+        checksum/config: {{ include (print $root.Template.BasePath "/configmap.yaml") $root | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+    spec:
+      {{- with $root.Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml $root.Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: 20
+      initContainers:
+        - name: migrate
+          image: {{ include "orderflow.image" $root }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          command: ["orderflow", "migrate", {{ $name | quote }}]
+          env:
+            - name: ORDERFLOW_DATABASE_URL
+              valueFrom: {secretKeyRef: {name: {{ $root.Values.secrets.name }}, key: {{ $dbKey }}}}
+            - {name: ORDERFLOW_LOG_JSON, value: "true"}
+          securityContext: {{- toYaml $root.Values.securityContext | nindent 12 }}
+          resources: {{- toYaml $root.Values.resources | nindent 12 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "orderflow.image" $root }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          command: ["orderflow", "serve", {{ $name | quote }}]
+          ports:
+            - {name: http, containerPort: 8000}
+            - {name: metrics, containerPort: 9100}
+          envFrom:
+            - configMapRef: {name: {{ $full }}-config}
+          env:
+            - name: ORDERFLOW_DATABASE_URL
+              valueFrom: {secretKeyRef: {name: {{ $root.Values.secrets.name }}, key: {{ $dbKey }}}}
+            - name: RABBITMQ_USER
+              valueFrom: {secretKeyRef: {name: {{ $root.Values.secrets.name }}, key: RABBITMQ_USER}}
+            - name: RABBITMQ_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ $root.Values.secrets.name }}, key: RABBITMQ_PASSWORD}}
+            - name: ORDERFLOW_RABBITMQ_URL
+              value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@{{ include "orderflow.rabbitHost" $root }}:5672/"
+            - name: ORDERFLOW_ADMIN_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ $root.Values.secrets.name }}, key: ORDERFLOW_ADMIN_TOKEN}}
+            {{- if eq $name "web" }}
+            - name: ORDERFLOW_SESSION_SECRET
+              valueFrom: {secretKeyRef: {name: {{ $root.Values.secrets.name }}, key: ORDERFLOW_SESSION_SECRET}}
+            {{- end }}
+            {{- if eq $name "payments" }}
+            - name: ORDERFLOW_STRIPE_API_KEY
+              valueFrom: {secretKeyRef: {name: {{ $root.Values.secrets.name }}, key: ORDERFLOW_STRIPE_API_KEY, optional: true}}
+            {{- end }}
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+          securityContext: {{- toYaml $root.Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          resources: {{- toYaml $root.Values.resources | nindent 12 }}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $full }}-{{ $name }}
+  labels:
+    {{- include "orderflow.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  selector: {{- include "orderflow.selector" (dict "root" $root "component" $name) | nindent 4 }}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+{{- end }}

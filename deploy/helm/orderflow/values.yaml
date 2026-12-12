@@ -1,0 +1,84 @@
+# Default values. Production overrides: deploy/helm/values-prod.yaml (no secrets in either file).
+
+image:
+  repository: ghcr.io/tomek93x/orderflow
+  tag: latest
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Every component runs the same image with `orderflow serve <name>`; migrations run in an init
+# container (`orderflow migrate <name>`), each against the component's own database.
+components:
+  orders: {replicas: 1}
+  inventory: {replicas: 1}
+  payments: {replicas: 1}
+  notifications: {replicas: 1}
+  web: {replicas: 1}  # one replica: rate limits and the SSE hub live in process memory
+
+# Total memory budget about 1.4 GiB of limits: 5 x 192Mi + RabbitMQ 384Mi (+ the nightly job).
+resources:
+  requests: {cpu: 20m, memory: 96Mi}
+  limits: {memory: 192Mi}
+
+# Non-secret configuration shared by every component (ORDERFLOW_* environment variables).
+config:
+  ORDERFLOW_ENVIRONMENT: production
+  ORDERFLOW_LOG_JSON: "true"
+  ORDERFLOW_LOG_LEVEL: INFO
+  ORDERFLOW_METRICS_PORT: "9100"
+  ORDERFLOW_PAYMENT_PROVIDER: fake
+  ORDERFLOW_COOKIE_SECURE: "true"
+
+# Secret with the connection strings and tokens (created with kubectl, docs/deploy.md):
+#   ORDERS_DATABASE_URL, INVENTORY_DATABASE_URL, PAYMENTS_DATABASE_URL,
+#   NOTIFICATIONS_DATABASE_URL, WEB_DATABASE_URL, RABBITMQ_USER, RABBITMQ_PASSWORD,
+#   ORDERFLOW_SESSION_SECRET, ORDERFLOW_ADMIN_TOKEN, optional ORDERFLOW_STRIPE_API_KEY
+secrets:
+  name: orderflow-secrets
+  create: false  # true only for local tests (k3d): values below end up in a Secret
+  values: {}
+
+rabbitmq:
+  enabled: true
+  image: rabbitmq:4.1-management-alpine
+  # Erlang memory watermark (absolute), well below the container limit.
+  memoryHighWatermark: 200MiB
+  resources:
+    requests: {cpu: 50m, memory: 160Mi}
+    limits: {memory: 384Mi}
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClass: ""  # default (local-path on k3s)
+
+ingress:
+  enabled: true
+  className: ""
+  host: orderflow.localhost
+  annotations: {}
+  tls:
+    enabled: true
+    secretName: orderflow-tls
+    clusterIssuer: letsencrypt-prod
+
+# Nightly demo reset: every service truncates and reseeds its data.
+demoReset:
+  enabled: true
+  schedule: "30 3 * * *"
+  timeZone: Europe/Warsaw
+
+# Only OrderFlow pods may reach RabbitMQ and the services; only the web is reachable by Traefik.
+networkPolicy:
+  enabled: true
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile: {type: RuntimeDefault}
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: {drop: [ALL]}
