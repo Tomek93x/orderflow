@@ -8,7 +8,11 @@ from typing import Any
 
 from orderflow.shared import context
 
-_STD_ATTRS = set(logging.LogRecord("", 0, "", 0, "", None, None).__dict__) | {"message", "taskName"}
+_STD_ATTRS = set(logging.LogRecord("", 0, "", 0, "", None, None).__dict__) | {
+    "message",
+    "taskName",
+    "color_message",  # uvicorn
+}
 
 
 class JsonFormatter(logging.Formatter):

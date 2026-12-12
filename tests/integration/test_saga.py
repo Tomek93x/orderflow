@@ -154,3 +154,14 @@ async def test_idempotency_key_creates_one_order(system: System) -> None:
     assert first.status_code == 201
     assert second.status_code == 200
     assert first.json()["id"] == second.json()["id"]
+
+
+async def test_broker_outage_switch_delays_only_the_first_event(system: System) -> None:
+    order = await system.place_order(broker_outage=2)
+    await system.wait_status(order["id"], "confirmed", timeout=30)
+    cid = order["id"].replace("-", "")
+    failed = {r.event_type for r in system.traces.of(cid, "publish_failed")}
+    assert failed == {"order.placed"}
+    published = {r.event_type: r.data["waited_ms"] for r in system.traces.of(cid, "published")}
+    assert published["order.placed"] >= 2000
+    assert published["inventory.stock_reserved"] < 1500

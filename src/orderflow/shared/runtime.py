@@ -113,6 +113,11 @@ class ServiceRuntime:
                 log.exception("outbox purge failed")
 
     async def stop(self) -> None:
+        # Let a connect that is under way finish first: cancelling aio-pika mid-handshake
+        # leaves internal tasks behind that block the event loop shutdown.
+        messaging = [t for t in self._tasks if t.get_name() in ("messaging", "trace-ingest")]
+        if messaging:
+            await asyncio.wait(messaging, timeout=5)
         for task in self._tasks:
             task.cancel()
         for task in self._tasks:

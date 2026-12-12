@@ -116,7 +116,8 @@ class OutboxRelay:
     async def _publish(self, row: Row[Any]) -> None:
         headers: dict[str, Any] = dict(row.headers or {})
         outage = headers.get(f"{SIM_PREFIX}broker-outage")
-        if outage:
+        # The switch hits the saga's first event only (no causation), not every later hop.
+        if outage and row.envelope.get("causation_id") is None:
             until = row.created_at + timedelta(seconds=float(outage))
             if datetime.now(UTC) < until:
                 raise SimulatedOutageError(
@@ -152,8 +153,8 @@ class OutboxRelay:
             .values(attempts=outbox.c.attempts + 1, last_error=str(exc)[:500])
         )
         metrics.PUBLISH_FAILURES.labels(self.service).inc()
-        # Trace only the first failure and then every 5th, to keep the timeline readable.
-        if row.attempts % 5 == 0:
+        # Trace only the first failure and then every 10th, to keep the timeline readable.
+        if row.attempts % 10 == 0:
             await self.tracer.emit(
                 "publish_failed",
                 str(exc),

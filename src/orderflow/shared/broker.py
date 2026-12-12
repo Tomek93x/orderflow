@@ -97,8 +97,13 @@ class Broker:
         await self._connected.wait()
 
     async def close(self) -> None:
+        # Bounded: closing a connection cancelled half-way through its handshake can hang, and
+        # a stuck close would stall the pod's graceful shutdown.
         if self._connection is not None:
-            await self._connection.close()
+            try:
+                await asyncio.wait_for(self._connection.close(), timeout=5)
+            except (TimeoutError, aio_pika.exceptions.AMQPError, OSError, RuntimeError) as exc:
+                log.warning("rabbitmq connection not closed cleanly", extra={"error": repr(exc)})
         self._connection = None
         self._pub_channel = None
         self._connected.clear()
