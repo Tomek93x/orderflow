@@ -1,0 +1,86 @@
+# Local run of the whole system: docker compose up --build  ->  http://localhost:8000
+# RabbitMQ management UI: http://localhost:15673 (guest/guest), Postgres: localhost:5435.
+
+x-service: &service
+  build: .
+  image: orderflow:local
+  restart: unless-stopped
+  depends_on:
+    postgres: {condition: service_healthy}
+    rabbitmq: {condition: service_healthy}
+
+x-env: &env
+  ORDERFLOW_RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+  ORDERFLOW_LOG_JSON: "true"
+  ORDERFLOW_METRICS_PORT: "9100"
+  ORDERFLOW_ADMIN_TOKEN: local-admin-token
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports: ["5435:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/compose/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    ports: ["5673:5672", "15673:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 20
+
+  orders:
+    <<: *service
+    command: ["sh", "-c", "orderflow migrate orders && exec orderflow serve orders"]
+    environment:
+      <<: *env
+      ORDERFLOW_DATABASE_URL: postgresql+asyncpg://orderflow_orders:orderflow_orders@postgres:5432/orderflow_orders
+
+  inventory:
+    <<: *service
+    command: ["sh", "-c", "orderflow migrate inventory && exec orderflow serve inventory"]
+    environment:
+      <<: *env
+      ORDERFLOW_DATABASE_URL: postgresql+asyncpg://orderflow_inventory:orderflow_inventory@postgres:5432/orderflow_inventory
+
+  payments:
+    <<: *service
+    command: ["sh", "-c", "orderflow migrate payments && exec orderflow serve payments"]
+    environment:
+      <<: *env
+      ORDERFLOW_DATABASE_URL: postgresql+asyncpg://orderflow_payments:orderflow_payments@postgres:5432/orderflow_payments
+      ORDERFLOW_PAYMENT_PROVIDER: ${ORDERFLOW_PAYMENT_PROVIDER:-fake}
+      ORDERFLOW_STRIPE_API_KEY: ${ORDERFLOW_STRIPE_API_KEY:-}
+
+  notifications:
+    <<: *service
+    command: ["sh", "-c", "orderflow migrate notifications && exec orderflow serve notifications"]
+    environment:
+      <<: *env
+      ORDERFLOW_DATABASE_URL: postgresql+asyncpg://orderflow_notifications:orderflow_notifications@postgres:5432/orderflow_notifications
+
+  web:
+    <<: *service
+    command: ["sh", "-c", "orderflow migrate web && exec orderflow serve web"]
+    ports: ["8000:8000"]
+    environment:
+      <<: *env
+      ORDERFLOW_DATABASE_URL: postgresql+asyncpg://orderflow_web:orderflow_web@postgres:5432/orderflow_web
+      ORDERFLOW_ORDERS_URL: http://orders:8000
+      ORDERFLOW_INVENTORY_URL: http://inventory:8000
+      ORDERFLOW_PAYMENTS_URL: http://payments:8000
+      ORDERFLOW_NOTIFICATIONS_URL: http://notifications:8000
+      ORDERFLOW_SELF_URL: http://web:8000
+      ORDERFLOW_SESSION_SECRET: local-dev-secret
+
+volumes:
+  pgdata:
