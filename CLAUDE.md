@@ -68,7 +68,7 @@ OrderFlow to projekt portfolio: system zamówień oparty na zdarzeniach, z demo 
 python -m venv .venv && source .venv/Scripts/activate   # Git Bash na Windows
 pip install -e ".[dev]"
 npm install && npm run build                            # Tailwind + htmx (dla web)
-docker compose up --build                               # całość: http://localhost:8000
+docker compose up --build                               # całość: http://localhost:8090
 pytest                                                  # testy integracyjne wymagają Dockera
 pytest -m "not integration"                             # tylko szybkie testy
 ruff check . && ruff format --check . && mypy src tests

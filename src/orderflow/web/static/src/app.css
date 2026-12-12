@@ -88,8 +88,8 @@
   .eyebrow { @apply text-xs font-semibold tracking-wider text-brand-600 uppercase dark:text-brand-400; }
   .prose-tight p { @apply mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300; }
   .toggle { @apply flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 transition
-            hover:border-brand-300 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50/70
-            dark:border-slate-800 dark:hover:border-brand-700 dark:has-[:checked]:border-brand-400 dark:has-[:checked]:bg-brand-950/40; }
+            hover:border-brand-300 has-[input:checked]:border-brand-500 has-[input:checked]:bg-brand-50/70
+            dark:border-slate-800 dark:hover:border-brand-700 dark:has-[input:checked]:border-brand-400 dark:has-[input:checked]:bg-brand-950/40; }
 }
 
 /* Service chips */
