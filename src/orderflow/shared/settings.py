@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     metrics_port: int = 0
 
     relay_poll_interval: float = Field(default=0.2, gt=0)
+    # LISTEN/NOTIFY wake-up; the table is then polled only every relay_idle_interval seconds.
+    relay_listen: bool = True
+    relay_idle_interval: float = Field(default=5.0, gt=0)
     relay_batch_size: int = Field(default=100, ge=1)
     relay_max_backoff: float = Field(default=10.0, gt=0)
     publish_timeout: float = Field(default=5.0, gt=0)

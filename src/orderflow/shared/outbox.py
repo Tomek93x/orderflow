@@ -1,10 +1,13 @@
 """Writing events to the outbox, inside the caller's transaction."""
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from orderflow.contracts import Event, EventEnvelope
 from orderflow.shared import context
 from orderflow.shared.db import MessagingTables
+
+NOTIFY_CHANNEL = "orderflow_outbox"
 
 
 async def add_event(
@@ -34,4 +37,7 @@ async def add_event(
             headers=dict(context.simulation()),
         )
     )
+    # Wakes the relay (LISTEN orderflow_outbox). Postgres delivers it only if, and when, the
+    # transaction commits, so the relay never looks for a row that is not visible yet.
+    await session.execute(text("SELECT pg_notify(:channel, '')"), {"channel": NOTIFY_CHANNEL})
     return envelope

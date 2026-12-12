@@ -1,5 +1,9 @@
 """Outbox relay: publishes committed outbox rows to RabbitMQ, oldest first.
 
+Wake-up: ``LISTEN orderflow_outbox`` (the outbox sends ``NOTIFY`` on commit), so an event leaves
+within milliseconds without polling the table several times a second; a slow fallback poll covers
+a lost notification or a dropped listener connection.
+
 Guarantee: at-least-once. A row is marked published only after the broker confirmed it; if the
 process dies between the confirm and the commit, the row is sent again and the consumers'
 idempotency drops the copy. Rows are locked with ``FOR UPDATE SKIP LOCKED``, so several relay
@@ -7,12 +11,14 @@ replicas can run side by side without sending the same row twice at the same tim
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import asyncpg
 from sqlalchemy import func, select, update
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -21,6 +27,7 @@ from orderflow.shared import metrics
 from orderflow.shared.broker import Broker, BrokerUnavailableError
 from orderflow.shared.context import SIM_PREFIX
 from orderflow.shared.db import MessagingTables
+from orderflow.shared.outbox import NOTIFY_CHANNEL
 from orderflow.shared.trace import Tracer
 
 log = logging.getLogger(__name__)
@@ -42,6 +49,8 @@ class OutboxRelay:
         poll_interval: float = 0.2,
         batch_size: int = 100,
         max_backoff: float = 10.0,
+        listen_dsn: str | None = None,
+        idle_interval: float = 5.0,
     ) -> None:
         self.service = service
         self.session_factory = session_factory
@@ -51,29 +60,68 @@ class OutboxRelay:
         self.poll_interval = poll_interval
         self.batch_size = batch_size
         self.max_backoff = max_backoff
+        self.listen_dsn = listen_dsn
+        # Without a listener the relay polls at poll_interval; with one it waits for NOTIFY.
+        self.idle_interval = idle_interval if listen_dsn else poll_interval
+        self._wakeup = asyncio.Event()
         self._last_pending_check = 0.0
+
+    async def _listen(self) -> None:
+        """Keep a LISTEN connection open (reconnecting); each NOTIFY wakes the relay."""
+        assert self.listen_dsn is not None
+        while True:
+            try:
+                conn = await asyncpg.connect(self.listen_dsn)
+            except (OSError, asyncpg.PostgresError) as exc:
+                log.warning("outbox listener cannot connect", extra={"error": str(exc)})
+                await asyncio.sleep(5)
+                continue
+            lost = asyncio.Event()
+            conn.add_termination_listener(lambda _c, ev=lost: ev.set())
+            await conn.add_listener(NOTIFY_CHANNEL, lambda *_args: self._wakeup.set())
+            self._wakeup.set()  # catch up with anything committed while not listening
+            try:
+                await lost.wait()
+            finally:
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(conn.close(), 2)
+            log.warning("outbox listener connection lost, reconnecting")
+
+    async def _idle(self) -> None:
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self._wakeup.wait(), self.idle_interval)
+        self._wakeup.clear()
 
     async def run_forever(self) -> None:
         backoff = self.poll_interval
-        await self.broker.wait_connected()
-        log.info("outbox relay started")
-        while True:
-            try:
-                sent, failed = await self.run_once()
-            except BrokerUnavailableError as exc:
-                metrics.PUBLISH_FAILURES.labels(self.service).inc()
-                log.warning("broker unavailable, relay backs off", extra={"error": str(exc)})
-                backoff = min(max(backoff * 2, 0.5), self.max_backoff)
-                await asyncio.sleep(backoff)
-                continue
-            except Exception:
-                log.exception("relay iteration failed")
-                await asyncio.sleep(1.0)
-                continue
-            backoff = self.poll_interval
-            await self._update_pending_gauge()
-            if sent == 0 or failed:
-                await asyncio.sleep(self.poll_interval)
+        listener = asyncio.create_task(self._listen()) if self.listen_dsn else None
+        try:
+            await self.broker.wait_connected()
+            log.info("outbox relay started", extra={"listen": bool(listener)})
+            while True:
+                try:
+                    sent, held = await self.run_once()
+                except BrokerUnavailableError as exc:
+                    metrics.PUBLISH_FAILURES.labels(self.service).inc()
+                    log.warning("broker unavailable, relay backs off", extra={"error": str(exc)})
+                    backoff = min(max(backoff * 2, 0.5), self.max_backoff)
+                    await asyncio.sleep(backoff)
+                    continue
+                except Exception:
+                    log.exception("relay iteration failed")
+                    await asyncio.sleep(1.0)
+                    continue
+                backoff = self.poll_interval
+                await self._update_pending_gauge()
+                if held:
+                    await asyncio.sleep(self.poll_interval)  # rows waiting for a retry
+                elif sent < self.batch_size:
+                    await self._idle()  # all caught up: wait for NOTIFY
+        finally:
+            if listener is not None:
+                listener.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await listener
 
     async def run_once(self) -> tuple[int, int]:
         """Publish one batch. Returns (published, held back by a simulated outage)."""

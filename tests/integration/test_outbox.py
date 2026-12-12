@@ -1,6 +1,7 @@
 """Transactional outbox and relay, including a broker outage."""
 
 import asyncio
+import contextlib
 import json
 from collections.abc import AsyncIterator
 from uuid import uuid4
@@ -182,3 +183,32 @@ async def _pending_order_ids(engine: AsyncEngine) -> list[str]:
             select(messaging.outbox.c.envelope).where(messaging.outbox.c.published_at.is_(None))
         )
         return [env["payload"]["order_id"] for env in rows.scalars()]
+
+
+async def test_relay_wakes_up_on_notify(orders_db: AsyncEngine, broker: Broker) -> None:
+    """With LISTEN/NOTIFY the relay publishes at once although its fallback poll is 30 s."""
+    dsn = orders_db.url.set(drivername="postgresql").render_as_string(hide_password=False)
+    relay = OutboxRelay(
+        "orders",
+        make_session_factory(orders_db),
+        messaging,
+        broker,
+        Tracer("orders", broker),
+        listen_dsn=dsn,
+        idle_interval=30,
+    )
+    task = asyncio.create_task(relay.run_forever())
+    try:
+        await asyncio.sleep(1.0)  # relay idle, listening
+        factory = make_session_factory(orders_db)
+        async with factory() as session, session.begin():
+            await add_event(session, messaging, OrderConfirmed(order_id=uuid4()), producer="orders")
+
+        async def drained() -> bool:
+            return await pending(orders_db) == []
+
+        await wait_for(drained, timeout=3, what="published after NOTIFY")
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task

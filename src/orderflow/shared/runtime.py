@@ -70,6 +70,12 @@ class ServiceRuntime:
             poll_interval=settings.relay_poll_interval,
             batch_size=settings.relay_batch_size,
             max_backoff=settings.relay_max_backoff,
+            listen_dsn=(
+                self.engine.url.set(drivername="postgresql").render_as_string(hide_password=False)
+                if settings.relay_listen
+                else None
+            ),
+            idle_interval=settings.relay_idle_interval,
         )
         self.consumer = (
             Consumer(

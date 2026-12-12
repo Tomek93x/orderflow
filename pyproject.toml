@@ -77,5 +77,5 @@ plugins = ["pydantic.mypy"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*", "aiormq.*"]
+module = ["testcontainers.*", "aiormq.*", "asyncpg.*"]
 ignore_missing_imports = true
