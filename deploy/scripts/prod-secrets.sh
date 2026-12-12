@@ -8,7 +8,7 @@
 # Safe to run again (create-app-db and `kubectl apply` are idempotent).
 set -euo pipefail
 
-SERVER="${SERVER:-admin@tomaszherman.eu}"
+SERVER="${SERVER:-admin@77.216.239.177}"
 NS="${NS:-orderflow}"
 ENV_FILE="${ENV_FILE:-.env.prod}"
 COMPONENTS=(orders inventory payments notifications web)

@@ -38,7 +38,9 @@ nocnego joba). Zmierzone na k3d: ok. 70 MiB na serwis i ok. 90 MiB RabbitMQ.
 
 **CPU w spoczynku:** relay nie odpytuje tabeli kilka razy na sekundę: budzi go
 `LISTEN/NOTIFY` Postgresa (NOTIFY wysyłany przy commicie), a zapasowe sprawdzenie jest co 5 s.
-RabbitMQ ma wyłączone aktywne czekanie schedulerów Erlanga (`+sbwt none`).
+RabbitMQ ma wyłączone aktywne czekanie schedulerów Erlanga (`+sbwt none`), a sondy
+readiness/liveness to proste połączenia TCP: `rabbitmq-diagnostics` uruchamia przy każdym
+wywołaniu całą maszynę Erlanga, co na produkcji trzymało bezczynny broker na 0,2–0,5 CPU.
 
 ## Produkcja: pierwsze wdrożenie
 
@@ -65,7 +67,7 @@ wskazuje na serwer, więc `orderflow.tomaszherman.eu` działa bez zmian w DNS.
    `helm upgrade --install orderflow helm/orderflow -n orderflow -f helm/values-prod.yaml --set image.tag=…`.
 4. **Sprawdzenie:**
    ```bash
-   ssh admin@tomaszherman.eu 'kubectl -n orderflow get pods,certificate'
+   ssh admin@77.216.239.177 'kubectl -n orderflow get pods,certificate'
    curl -sI https://orderflow.tomaszherman.eu/health     # HTTP/2 200
    ```
 
@@ -73,8 +75,8 @@ wskazuje na serwer, więc `orderflow.tomaszherman.eu` działa bez zmian w DNS.
 
 ```bash
 deploy/scripts/deploy-prod.sh sha-<nowy commit>
-ssh admin@tomaszherman.eu 'helm history orderflow -n orderflow'
-ssh admin@tomaszherman.eu 'helm rollback orderflow <rewizja> -n orderflow'
+ssh admin@77.216.239.177 'helm history orderflow -n orderflow'
+ssh admin@77.216.239.177 'helm rollback orderflow <rewizja> -n orderflow'
 ```
 
 Migracje są tylko dodające (nowa kolumna, nowa tabela), więc stara wersja działa na nowym
@@ -85,7 +87,7 @@ nowa wersja schematu ma upcaster ze starszej.
 
 | Co | Polecenie (na serwerze) |
 |---|---|
-| Panel RabbitMQ | `kubectl -n orderflow port-forward svc/orderflow-rabbitmq 15672:15672`, a na swoim komputerze `ssh -N -L 15672:127.0.0.1:15672 admin@tomaszherman.eu`; login z `.env.prod` (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`) |
+| Panel RabbitMQ | `kubectl -n orderflow port-forward svc/orderflow-rabbitmq 15672:15672`, a na swoim komputerze `ssh -N -L 15672:127.0.0.1:15672 admin@77.216.239.177`; login z `.env.prod` (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`) |
 | Wiadomości w DLQ | panel RabbitMQ, kolejki `*.events.dlq` |
 | Ponowne przetworzenie DLQ | `kubectl -n orderflow exec deploy/orderflow-notifications -- orderflow dlq-replay notifications` |
 | Reset demo teraz | `kubectl -n orderflow create job --from=cronjob/orderflow-demo-reset reset-now` |
@@ -100,7 +102,7 @@ Bez klucza działa dostawca `fake`. Z kluczem testowym (`sk_test_…`, instrukcj
 ```bash
 echo 'ORDERFLOW_STRIPE_API_KEY=sk_test_...' >> .env.prod   # albo odkomentuj linię w pliku
 deploy/scripts/prod-secrets.sh
-ssh admin@tomaszherman.eu "kubectl -n orderflow set env deploy/orderflow-payments ORDERFLOW_PAYMENT_PROVIDER=stripe"
+ssh admin@77.216.239.177 "kubectl -n orderflow set env deploy/orderflow-payments ORDERFLOW_PAYMENT_PROVIDER=stripe"
 ```
 
 Klucze `sk_live_` są odrzucane przy starcie serwisu.
@@ -125,3 +127,17 @@ duplikaty, DLQ), nocny reset przechodzi przez wszystkie serwisy. Test wykrył i 
 restart RabbitMQ z trwałym wolumenem kończył się błędem uprawnień `.erlang.cookie`
 (`fsGroupChangePolicy: OnRootMismatch` + init container). Po dwóch restartach brokera serwisy
 same się połączyły i przetwarzały zamówienia dalej.
+
+## Wdrożenie produkcyjne 12.12.2026
+
+- Rewizja 1 (`sha-f9052bf`): bazy i Secret przez `prod-secrets.sh`, instalacja chartu,
+  certyfikat Let's Encrypt wystawiony w ok. 45 s.
+- Sprawdzone jako gość przez HTTPS: wszystkie strony 200, przekierowanie HTTP → HTTPS (308),
+  nagłówki HSTS/CSP/X-Frame-Options, `/internal/reset` bez tokenu → 403, port 15672 niedostępny
+  z zewnątrz, strumień SSE przez Traefika.
+- Saga na produkcji (ślad zdarzeń z outboxów wszystkich serwisów):
+  sukces `order.placed → stock_reserved → payment.succeeded → order.confirmed → notification.sent`;
+  odrzucona płatność `… payment.failed → stock_released + order.cancelled`; brak towaru
+  `order.placed → stock_reservation_failed → order.cancelled` (płatność `cancelled`, bez obciążenia).
+- Rewizja 2: sondy TCP dla RabbitMQ (patrz wyżej). Po restarcie brokera serwisy połączyły się
+  same, scenariusze przeszły ponownie.

@@ -2,7 +2,7 @@
 # Install or upgrade OrderFlow on the server: deploy-prod.sh <image tag, e.g. sha-1a2b3c4>
 set -euo pipefail
 TAG="${1:?usage: deploy-prod.sh sha-<commit>}"
-SERVER="${SERVER:-admin@tomaszherman.eu}"
+SERVER="${SERVER:-admin@77.216.239.177}"
 
 ssh "$SERVER" 'rm -rf ~/orderflow-deploy && mkdir -p ~/orderflow-deploy'
 scp -rq deploy/helm "$SERVER":orderflow-deploy/

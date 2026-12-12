@@ -88,16 +88,17 @@ spec:
             - {name: amqp, containerPort: 5672}
             - {name: management, containerPort: 15672}
             - {name: metrics, containerPort: 15692}
+          # TCP probes on purpose: `rabbitmq-diagnostics` starts a full Erlang VM on every call,
+          # which kept an otherwise idle broker at 0.2-0.5 CPU on the shared server.
           readinessProbe:
-            exec: {command: ["rabbitmq-diagnostics", "-q", "check_port_connectivity"]}
+            tcpSocket: {port: amqp}
             initialDelaySeconds: 10
-            periodSeconds: 15
-            timeoutSeconds: 10
+            periodSeconds: 10
           livenessProbe:
-            exec: {command: ["rabbitmq-diagnostics", "-q", "status"]}
+            tcpSocket: {port: amqp}
             initialDelaySeconds: 60
             periodSeconds: 30
-            timeoutSeconds: 15
+            failureThreshold: 4
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
