@@ -1,0 +1,141 @@
+/* Tailwind v4 input, built in the Docker image (stage "assets") or with `npm run build`. */
+@import "tailwindcss";
+@source "../../templates";
+@source "../app.js";
+@source "../../scenarios.py";
+@source "../../routes.py";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  --color-brand-50: var(--color-violet-50);
+  --color-brand-100: var(--color-violet-100);
+  --color-brand-200: var(--color-violet-200);
+  --color-brand-300: var(--color-violet-300);
+  --color-brand-400: var(--color-violet-400);
+  --color-brand-500: var(--color-violet-500);
+  --color-brand-600: var(--color-violet-600);
+  --color-brand-700: var(--color-violet-700);
+  --color-brand-800: var(--color-violet-800);
+  --color-brand-900: var(--color-violet-900);
+  --color-brand-950: var(--color-violet-950);
+  --animate-pop: pop .45s ease-out;
+  @keyframes pop {
+    0% { transform: scale(.96); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+}
+
+/* Service colours (diagram, chips, dots); one hue per service, readable in both themes. */
+:root {
+  --svc-orders: #0284c7;
+  --svc-inventory: #d97706;
+  --svc-payments: #059669;
+  --svc-notifications: #c026d3;
+  --svc-broker: #ea580c;
+  --svc-web: #7c3aed;
+  --node-fill: #ffffff;
+  --node-stroke: #e2e8f0;
+  --node-text: #0f172a;
+  --node-sub: #64748b;
+  --edge: #cbd5e1;
+}
+.dark {
+  --svc-orders: #38bdf8;
+  --svc-inventory: #fbbf24;
+  --svc-payments: #34d399;
+  --svc-notifications: #e879f9;
+  --svc-broker: #fb923c;
+  --svc-web: #a78bfa;
+  --node-fill: #0f172a;
+  --node-stroke: #334155;
+  --node-text: #f1f5f9;
+  --node-sub: #94a3b8;
+  --edge: #334155;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition
+         disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand-500; }
+  [hidden] { display: none !important; }
+}
+
+@layer components {
+  .card { @apply rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900; }
+  .card-header { @apply flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800; }
+  .card-title { @apply text-sm font-semibold text-slate-900 dark:text-slate-100; }
+  .btn-primary { @apply btn bg-brand-600 text-white shadow-sm hover:bg-brand-700 dark:bg-brand-500 dark:hover:bg-brand-400; }
+  .btn-secondary { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50
+                   dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800; }
+  .btn-ghost { @apply btn text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800; }
+  .btn-sm { @apply px-3 py-1.5 text-xs; }
+  .nav-link { @apply rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900
+              dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white; }
+  .nav-link-active { @apply bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-white; }
+  .pill { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset; }
+  .input { @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs
+           focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 focus:outline-none
+           dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100; }
+  .kbd { @apply rounded border border-slate-300 bg-slate-100 px-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-800; }
+  .eyebrow { @apply text-xs font-semibold tracking-wider text-brand-600 uppercase dark:text-brand-400; }
+  .prose-tight p { @apply mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300; }
+  .toggle { @apply flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 transition
+            hover:border-brand-300 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50/70
+            dark:border-slate-800 dark:hover:border-brand-700 dark:has-[:checked]:border-brand-400 dark:has-[:checked]:bg-brand-950/40; }
+}
+
+/* Service chips */
+.svc { color: var(--c); background: color-mix(in oklab, var(--c) 12%, transparent); }
+.svc-orders { --c: var(--svc-orders); }
+.svc-inventory { --c: var(--svc-inventory); }
+.svc-payments { --c: var(--svc-payments); }
+.svc-notifications { --c: var(--svc-notifications); }
+.svc-broker { --c: var(--svc-broker); }
+.svc-web { --c: var(--svc-web); }
+
+/* Flow diagram (SVG) */
+.flow .edge { stroke: var(--edge); stroke-width: 2; fill: none; }
+.flow .edge-dash { stroke-dasharray: 5 5; }
+.flow .node rect.box { fill: var(--node-fill); stroke: var(--node-stroke); stroke-width: 1.5; transition: stroke .3s, fill .3s; }
+.flow .node rect.bar { fill: var(--c); }
+.flow .node text.name { fill: var(--node-text); font: 600 15px var(--font-sans); }
+.flow .node text.sub { fill: var(--node-sub); font: 500 11px var(--font-sans); }
+.flow .node .ring { fill: none; stroke: var(--c); stroke-width: 3; opacity: 0; }
+.flow .node.is-active .ring { animation: ring .9s ease-out; }
+.flow .node.is-ok rect.box { stroke: #10b981; }
+.flow .node.is-warn rect.box { stroke: #f59e0b; }
+.flow .node.is-error rect.box { stroke: #ef4444; }
+.flow .node.is-dup rect.box { stroke: #8b5cf6; }
+.flow .badge { font: 700 11px var(--font-sans); fill: var(--c); }
+.flow .dot { filter: drop-shadow(0 0 4px var(--c)); }
+@keyframes ring { 0% { opacity: .9; } 100% { opacity: 0; transform: scale(1.06); } }
+.flow .node { transform-box: fill-box; transform-origin: center; }
+
+.emoji { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.animate-pop { animation-fill-mode: both; }
+
+/* Timeline */
+.tl-item { animation: var(--animate-pop); }
+.tl-icon { @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold; }
+.k-published { @apply bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300; }
+.k-processed { @apply bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300; }
+.k-duplicate_ignored { @apply bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300; }
+.k-retry_scheduled { @apply bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300; }
+.k-publish_failed { @apply bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300; }
+.k-dead_lettered { @apply bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300; }
+.k-note { @apply bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300; }
+
+.htmx-indicator { display: none; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: inline-flex; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tl-item, .flow .node.is-active .ring { animation: none; }
+}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, flow_diagram %}
+{% block title %}Panel na żywo – OrderFlow{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-7xl px-4 py-8 sm:px-6" data-live-page data-stream="/na-zywo/strumien">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="eyebrow">Panel na żywo</p>
+      <h1 class="mt-1 text-3xl font-bold tracking-tight">Zdarzenia wszystkich zamówień</h1>
+      <p class="mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-300">Każda kropka to zdarzenie opublikowane przez relay outboxa i dostarczone przez RabbitMQ do serwisów, które je subskrybują. Uruchom scenariusz – zamówienie złoży się jednym kliknięciem i otworzy jego oś czasu.</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="pill bg-white text-slate-600 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700"><span class="h-2 w-2 rounded-full bg-slate-400" data-conn-dot></span><span data-conn-label>łączenie…</span></span>
+      <div hx-get="/stan-systemu" hx-trigger="load, every 15s" hx-swap="innerHTML"></div>
+    </div>
+  </div>
+
+  <section class="mt-6">
+    <h2 class="sr-only">Scenariusze</h2>
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {% for s in SCENARIOS.values() %}
+      <form method="post" action="/scenariusz/{{ s.key }}" class="contents">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="card group flex flex-col items-start gap-1.5 p-4 text-left transition hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md dark:hover:border-brand-700">
+          <span class="pill
+            {%- if s.tone == 'emerald' %} bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-400/30
+            {%- elif s.tone == 'rose' %} bg-rose-50 text-rose-700 ring-rose-600/20 dark:bg-rose-950 dark:text-rose-300 dark:ring-rose-400/30
+            {%- elif s.tone == 'amber' %} bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-400/30
+            {%- elif s.tone == 'violet' %} bg-violet-50 text-violet-700 ring-violet-600/20 dark:bg-violet-950 dark:text-violet-300 dark:ring-violet-400/30
+            {%- elif s.tone == 'sky' %} bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-950 dark:text-sky-300 dark:ring-sky-400/30
+            {%- else %} bg-slate-50 text-slate-700 ring-slate-600/20 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-400/30{% endif %}">{{ s.shows }}</span>
+          <span class="font-semibold">{{ s.title }}</span>
+          <span class="text-xs leading-5 text-slate-500 dark:text-slate-400">{{ s.description }}</span>
+          <span class="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-600 group-hover:gap-2 dark:text-brand-400">Uruchom {{ icon("arrow", "h-3.5 w-3.5 transition-all") }}</span>
+        </button>
+      </form>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">Przepływ przez brokera</h2>
+        <div class="flex gap-3 text-xs text-slate-500 dark:text-slate-400" data-stats>
+          <span>zdarzenia: <b data-stat="published">0</b></span><span>ponowienia: <b data-stat="retry_scheduled">0</b></span><span>duplikaty: <b data-stat="duplicate_ignored">0</b></span><span>DLQ: <b data-stat="dead_lettered">0</b></span>
+        </div>
+      </div>
+      <div class="p-3 sm:p-5">{{ flow_diagram("flow") }}</div>
+    </section>
+    <section class="card flex max-h-[34rem] flex-col">
+      <div class="card-header"><h2 class="card-title">Strumień</h2><span class="text-xs text-slate-500 dark:text-slate-400">ostatnie 60 wpisów, bez danych osobowych</span></div>
+      <ol class="flex-1 space-y-1 overflow-y-auto p-3" data-timeline data-global aria-live="polite">
+        <li class="px-2 py-6 text-center text-sm text-slate-500 dark:text-slate-400" data-empty>Na razie cisza. Uruchom scenariusz powyżej.</li>
+      </ol>
+    </section>
+  </div>
+</div>
+{% endblock %}

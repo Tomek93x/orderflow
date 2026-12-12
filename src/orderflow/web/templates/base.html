@@ -1,0 +1,97 @@
+{% from "_macros.html" import icon %}<!DOCTYPE html>
+<html lang="pl" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="OrderFlow – system zamówień oparty na zdarzeniach: mikroserwisy, RabbitMQ, transactional outbox i saga. Projekt portfolio.">
+  <title>{% block title %}OrderFlow{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', path='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <script src="{{ url_for('static', path='theme.js') }}"></script>
+  <script src="{{ url_for('static', path='htmx.min.js') }}" defer></script>
+  <script src="{{ url_for('static', path='app.js') }}" defer></script>
+</head>
+<body class="flex min-h-full flex-col" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 btn-primary">Przejdź do treści</a>
+
+<div class="bg-slate-900 text-slate-200 dark:bg-slate-900">
+  <div class="mx-auto flex max-w-7xl items-center justify-center gap-2 px-4 py-1.5 text-center text-xs sm:px-6">
+    <span class="inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+    Sklep demonstracyjny: płatności są symulowane, dane wracają do stanu początkowego co noc.
+    <a href="/jak-to-dziala" class="font-semibold text-white underline-offset-2 hover:underline">Jak to działa →</a>
+  </div>
+</div>
+
+<header class="sticky top-0 z-30 border-b border-slate-200 bg-white/85 backdrop-blur dark:border-slate-800 dark:bg-slate-950/85">
+  <div class="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
+    <a href="/" class="flex items-center gap-2.5 font-semibold tracking-tight">
+      <img src="{{ url_for('static', path='favicon.svg') }}" alt="" class="h-8 w-8">
+      <span class="text-lg">Order<span class="text-brand-600 dark:text-brand-400">Flow</span></span>
+    </a>
+    <nav class="ml-4 hidden items-center gap-1 md:flex" aria-label="Główna nawigacja">
+      <a href="/" class="nav-link {{ 'nav-link-active' if path == '/' }}">Sklep</a>
+      <a href="/na-zywo" class="nav-link {{ 'nav-link-active' if path == '/na-zywo' }}">Panel na żywo</a>
+      <a href="/jak-to-dziala" class="nav-link {{ 'nav-link-active' if path == '/jak-to-dziala' }}">Jak to działa</a>
+      {% if customer %}<a href="/zamowienia" class="nav-link {{ 'nav-link-active' if path.startswith('/zamowienia') }}">Moje zamówienia</a>{% endif %}
+    </nav>
+    <div class="ml-auto flex items-center gap-1.5">
+      <a href="/koszyk" class="btn-ghost relative h-10 w-10 !p-0" aria-label="Koszyk ({{ cart_count }})" title="Koszyk">
+        {{ icon("cart", "h-5 w-5") }}
+        <span id="cart-badge" class="absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-brand-600 px-1.5 text-center text-[11px] leading-5 font-bold text-white {{ '' if cart_count else 'hidden' }}">{{ cart_count }}</span>
+      </a>
+      <button type="button" class="btn-ghost h-10 w-10 !p-0" data-theme-toggle aria-label="Przełącz tryb jasny/ciemny" title="Tryb jasny/ciemny">
+        {{ icon("moon", "h-5 w-5 dark:hidden") }}{{ icon("sun", "hidden h-5 w-5 dark:block") }}
+      </button>
+      {% if customer %}
+      <div class="hidden items-center gap-2 rounded-xl border border-slate-200 py-1 pr-1 pl-3 text-sm sm:flex dark:border-slate-800">
+        <span class="font-medium">{{ customer.name }}</span>
+        <form method="post" action="/wyloguj">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn-ghost btn-sm" title="Wyloguj (nowe konto demo przy następnym zamówieniu)">Wyloguj</button>
+        </form>
+      </div>
+      {% else %}
+      <form method="post" action="/demo">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ path }}">
+        <button class="btn-primary btn-sm sm:px-4 sm:py-2 sm:text-sm">{{ icon("bolt", "h-4 w-4") }}Konto demo</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  <nav class="flex gap-1 overflow-x-auto border-t border-slate-200 px-4 py-2 md:hidden dark:border-slate-800" aria-label="Nawigacja mobilna">
+    <a href="/" class="nav-link {{ 'nav-link-active' if path == '/' }}">Sklep</a>
+    <a href="/na-zywo" class="nav-link {{ 'nav-link-active' if path == '/na-zywo' }}">Na żywo</a>
+    <a href="/jak-to-dziala" class="nav-link {{ 'nav-link-active' if path == '/jak-to-dziala' }}">Jak to działa</a>
+    {% if customer %}<a href="/zamowienia" class="nav-link {{ 'nav-link-active' if path.startswith('/zamowienia') }}">Zamówienia</a>{% endif %}
+  </nav>
+</header>
+
+<main id="main" class="flex-1">
+  {% if flashes %}
+  <div class="mx-auto mt-4 max-w-7xl space-y-2 px-4 sm:px-6">
+    {% for f in flashes %}
+    <div role="{{ 'alert' if f.kind == 'error' else 'status' }}" class="rounded-xl border px-4 py-3 text-sm
+      {% if f.kind == 'error' %}border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-100
+      {% elif f.kind == 'success' %}border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100
+      {% else %}border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100{% endif %}">{{ f.message }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+
+<div id="toasts" class="pointer-events-none fixed right-4 bottom-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2" aria-live="polite"></div>
+
+<footer class="mt-16 border-t border-slate-200 dark:border-slate-800">
+  <div class="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:text-slate-400">
+    <p>OrderFlow – projekt portfolio: 4 serwisy FastAPI, RabbitMQ, transactional outbox, saga choreograficzna.</p>
+    <p class="flex gap-4">
+      <a class="hover:underline" href="/jak-to-dziala">Architektura</a>
+      <a class="hover:underline" href="/na-zywo">Panel na żywo</a>
+      <a class="hover:underline" href="{{ GITHUB }}" rel="noopener">Kod na GitHubie</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

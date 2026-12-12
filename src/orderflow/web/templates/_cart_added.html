@@ -1,0 +1,6 @@
+<div class="pointer-events-auto card flex items-center gap-3 p-3 animate-pop" data-toast>
+  <span class="emoji text-2xl" aria-hidden="true">{{ product.emoji }}</span>
+  <div class="min-w-0 flex-1 text-sm"><p class="truncate font-semibold">{{ product.name }}</p><p class="text-slate-500 dark:text-slate-400">dodano do koszyka</p></div>
+  <a href="/koszyk" class="btn-primary btn-sm">Koszyk</a>
+</div>
+<span id="cart-badge" hx-swap-oob="true" class="absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-brand-600 px-1.5 text-center text-[11px] leading-5 font-bold text-white">{{ cart_count }}</span>

@@ -1,0 +1,5 @@
+{% set all_up = (health.values() | select | list | length) == (health | length) and broker %}
+<span class="pill {{ 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-400/30' if all_up else 'bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-400/30' }}"
+      title="{% for name, ok in health.items() %}{{ name }}: {{ 'działa' if ok else 'nie odpowiada' }}&#10;{% endfor %}RabbitMQ: {{ 'połączony' if broker else 'brak połączenia' }}">
+  {{ 'Wszystkie serwisy działają' if all_up else 'Część serwisów nie odpowiada' }}
+</span>

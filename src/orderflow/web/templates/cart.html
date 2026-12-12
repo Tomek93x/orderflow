@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Koszyk – OrderFlow{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+  <h1 class="text-3xl font-bold tracking-tight">Koszyk</h1>
+  {% if not lines %}
+  <div class="card mt-6 flex flex-col items-center gap-3 px-6 py-14 text-center">
+    <span class="emoji text-5xl" aria-hidden="true">🛒</span>
+    <p class="font-semibold">Koszyk jest pusty</p>
+    <p class="max-w-md text-sm text-slate-500 dark:text-slate-400">Dodaj produkty ze sklepu albo uruchom gotowy scenariusz w panelu na żywo – zamówienie złoży się jednym kliknięciem.</p>
+    <div class="mt-2 flex gap-3"><a href="/" class="btn-primary">Wróć do sklepu</a><a href="/na-zywo" class="btn-secondary">Scenariusze</a></div>
+  </div>
+  {% else %}
+  <form method="post" action="/zamow" class="mt-6 grid gap-6 lg:grid-cols-[1fr_24rem]">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
+    <div class="space-y-6">
+      <div class="card divide-y divide-slate-200 dark:divide-slate-800">
+        {% for line in lines %}
+        <div class="flex items-center gap-4 p-4">
+          <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-3xl dark:bg-slate-800 emoji" aria-hidden="true">{{ line.emoji }}</span>
+          <div class="min-w-0 flex-1">
+            <p class="font-semibold">{{ line.name }}</p>
+            <p class="text-sm text-slate-500 dark:text-slate-400">{{ line.price_minor | pln }} · <span class="font-mono text-xs">{{ line.sku }}</span></p>
+          </div>
+          <div class="flex items-center gap-1" role="group" aria-label="Ilość: {{ line.name }}">
+            {% for delta, label in [(-1, "−"), (1, "+")] %}
+            {% set q = line.quantity + delta %}
+            <button formaction="/koszyk/zmien" formmethod="post" name="quantity" value="{{ q }}" form="qty-{{ line.sku }}"
+                    class="btn-secondary h-8 w-8 !p-0" {{ 'disabled' if q > max_qty }} aria-label="{{ 'Mniej' if delta < 0 else 'Więcej' }}">{{ label }}</button>
+            {% if loop.first %}<span class="w-8 text-center font-semibold tabular-nums">{{ line.quantity }}</span>{% endif %}
+            {% endfor %}
+          </div>
+          <p class="w-28 text-right font-semibold tabular-nums">{{ line.line_total | pln }}</p>
+        </div>
+        {% endfor %}
+      </div>
+
+      <fieldset class="card p-5">
+        <legend class="sr-only">Symulacja awarii</legend>
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p class="eyebrow">Symulacja awarii</p>
+            <h2 class="mt-1 text-lg font-semibold">Co ma pójść nie tak w tym zamówieniu?</h2>
+            <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Przełączniki działają tylko na to jedno zamówienie (jadą w nagłówkach <span class="font-mono">x-sim-*</span> razem ze zdarzeniami), więc nie przeszkadzają innym gościom.</p>
+          </div>
+        </div>
+        <div class="mt-4 grid gap-3 sm:grid-cols-2">
+          <label class="toggle"><input type="radio" name="payment" value="" checked class="mt-1 accent-brand-600">
+            <span><span class="block text-sm font-semibold">Płatność bez problemów</span><span class="text-xs text-slate-500 dark:text-slate-400">dostawca akceptuje kartę</span></span></label>
+          <label class="toggle"><input type="radio" name="payment" value="decline" class="mt-1 accent-brand-600">
+            <span><span class="block text-sm font-semibold">Awaria płatności</span><span class="text-xs text-slate-500 dark:text-slate-400">karta odrzucona → kompensacja</span></span></label>
+          <label class="toggle"><input type="radio" name="payment" value="transient" class="mt-1 accent-brand-600">
+            <span><span class="block text-sm font-semibold">Chwilowy błąd dostawcy</span><span class="text-xs text-slate-500 dark:text-slate-400">2 timeouty → retry z backoffem</span></span></label>
+          <label class="toggle"><input type="checkbox" name="out_of_stock" value="true" class="mt-1 accent-brand-600">
+            <span><span class="block text-sm font-semibold">Brak towaru</span><span class="text-xs text-slate-500 dark:text-slate-400">magazyn odmawia rezerwacji</span></span></label>
+          <label class="toggle"><input type="checkbox" name="duplicate" value="true" class="mt-1 accent-brand-600">
+            <span><span class="block text-sm font-semibold">Duplikat zdarzenia</span><span class="text-xs text-slate-500 dark:text-slate-400">każde zdarzenie wysłane 2× → idempotencja</span></span></label>
+          <label class="toggle"><input type="checkbox" name="broker_outage" value="true" class="mt-1 accent-brand-600">
+            <span><span class="block text-sm font-semibold">Chwilowy brak RabbitMQ</span><span class="text-xs text-slate-500 dark:text-slate-400">12 s, zdarzenia czekają w outboxie</span></span></label>
+          <label class="toggle"><input type="checkbox" name="notify_fail" value="true" class="mt-1 accent-brand-600">
+            <span><span class="block text-sm font-semibold">Serwer poczty nie działa</span><span class="text-xs text-slate-500 dark:text-slate-400">3 ponowienia → dead-letter queue</span></span></label>
+          <label class="toggle !items-center">
+            <span class="flex-1"><span class="block text-sm font-semibold">Wolny serwis</span><span class="text-xs text-slate-500 dark:text-slate-400">+4 s na obsługę zdarzenia</span></span>
+            <select name="slow" class="input !w-auto !py-1.5 text-xs" aria-label="Który serwis ma zwolnić">
+              <option value="">żaden</option>
+              {% for s in SERVICES %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+            </select>
+          </label>
+        </div>
+      </fieldset>
+    </div>
+
+    <aside class="card h-fit p-5 lg:sticky lg:top-24">
+      <h2 class="font-semibold">Podsumowanie</h2>
+      <dl class="mt-4 space-y-2 text-sm">
+        <div class="flex justify-between"><dt class="text-slate-500 dark:text-slate-400">Produkty</dt><dd class="tabular-nums">{{ total | pln }}</dd></div>
+        <div class="flex justify-between"><dt class="text-slate-500 dark:text-slate-400">Dostawa</dt><dd>0,00&nbsp;zł</dd></div>
+        <div class="flex justify-between border-t border-slate-200 pt-3 text-base font-bold dark:border-slate-800"><dt>Razem</dt><dd class="tabular-nums">{{ total | pln }}</dd></div>
+      </dl>
+      <button class="btn-primary mt-5 w-full py-3 text-base">Zamawiam i płacę</button>
+      <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">
+        {% if customer %}Zamawiasz jako <strong>{{ customer.name }}</strong>.{% else %}Zamówienie założy konto demo (bez rejestracji).{% endif %}
+        Płatność jest symulowana. Przycisk ma klucz idempotencji: podwójne kliknięcie nie utworzy dwóch zamówień.
+      </p>
+    </aside>
+  </form>
+  {% for line in lines %}
+  <form id="qty-{{ line.sku }}" method="post" action="/koszyk/zmien" hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="sku" value="{{ line.sku }}">
+  </form>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% from "_macros.html" import icon, status_pill %}
+<section class="card">
+  <div class="card-header">
+    <h2 class="card-title">Stan zamówienia</h2>
+    {{ status_pill(order.status) }}
+  </div>
+  <div class="p-5">
+    {% if order.status == "cancelled" %}
+    <p class="rounded-xl bg-rose-50 p-3 text-sm text-rose-900 dark:bg-rose-950 dark:text-rose-100">Anulowane: <b>{{ CANCEL_REASONS.get(order.cancel_reason, order.cancel_reason) }}</b>{% if order.cancel_detail %}<br><span class="text-xs opacity-80">{{ order.cancel_detail }}</span>{% endif %}</p>
+    {% endif %}
+    <ul class="space-y-2 text-sm">
+      {% for item in order["items"] %}
+      <li class="flex justify-between gap-3"><span>{{ item.quantity }} × {{ item.name }}</span><span class="tabular-nums">{{ (item.quantity * item.unit_price_minor) | pln }}</span></li>
+      {% endfor %}
+      <li class="flex justify-between border-t border-slate-200 pt-2 font-semibold dark:border-slate-800"><span>Razem</span><span class="tabular-nums">{{ order.total_minor | pln }}</span></li>
+    </ul>
+    <dl class="mt-4 space-y-2 text-sm">
+      <div class="flex items-center justify-between gap-2"><dt class="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">{{ icon("card", "h-4 w-4") }}Płatność</dt>
+        <dd>{% if payment %}{{ {"pending": "oczekuje", "succeeded": "przyjęta", "failed": "odrzucona", "cancelled": "nie pobrano"}.get(payment.status, payment.status) }}{% if payment.provider %} · {{ payment.provider }}{% endif %}{% else %}<span class="text-slate-400">–</span>{% endif %}</dd></div>
+      {% if payment and payment.failure_reason %}<div class="text-xs text-rose-700 dark:text-rose-300">{{ payment.failure_reason }}</div>{% endif %}
+    </dl>
+  </div>
+  {% for n in notifications %}
+  <div class="border-t border-slate-200 p-5 dark:border-slate-800">
+    <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 uppercase dark:text-slate-400">{{ icon("mail", "h-4 w-4") }}E-mail (symulowany)</p>
+    <div class="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+      <p class="text-xs text-slate-500 dark:text-slate-400">Do: {{ n.recipient }}</p>
+      <p class="mt-1 font-semibold">{{ n.subject }}</p>
+      <p class="mt-1 text-slate-600 dark:text-slate-300">{{ n.body }}</p>
+    </div>
+  </div>
+  {% endfor %}
+</section>

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}OrderFlow – sklep demo{% endblock %}
+{% block content %}
+<section class="relative overflow-hidden border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+  <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(60rem_25rem_at_80%_-10%,rgba(124,58,237,.14),transparent)] dark:bg-[radial-gradient(60rem_25rem_at_80%_-10%,rgba(167,139,250,.16),transparent)]"></div>
+  <div class="relative mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:py-16">
+    <div>
+      <p class="eyebrow">Mikroserwisy · RabbitMQ · Saga</p>
+      <h1 class="mt-3 text-4xl font-bold tracking-tight text-balance sm:text-5xl">Zamówienie, które przechodzi przez <span class="text-brand-600 dark:text-brand-400">cztery serwisy</span> – i widać każdy krok.</h1>
+      <p class="mt-5 max-w-xl text-lg text-slate-600 dark:text-slate-300">Złóż zamówienie w sklepie i obserwuj zdarzenia na żywo: rezerwacja w magazynie, płatność, potwierdzenie i e-mail. Włącz awarię płatności, brak towaru albo chwilowy brak brokera, żeby zobaczyć kompensację, ponowienia i idempotencję.</p>
+      <div class="mt-7 flex flex-wrap gap-3">
+        <a href="/na-zywo" class="btn-primary px-5 py-2.5">{{ icon("play", "h-4 w-4") }}Scenariusze jednym kliknięciem</a>
+        <a href="/jak-to-dziala" class="btn-secondary px-5 py-2.5">Jak to działa</a>
+      </div>
+    </div>
+    <ol class="grid content-center gap-3 text-sm">
+      {% for svc, title, text in [
+        ("orders", "orders", "przyjmuje zamówienie i zapisuje order.placed w outboxie"),
+        ("inventory", "inventory", "rezerwuje towar albo zgłasza jego brak"),
+        ("payments", "payments", "obciąża kartę (dostawca fake lub Stripe test)"),
+        ("notifications", "notifications", "wysyła e-mail o potwierdzeniu lub anulowaniu"),
+      ] %}
+      <li class="card flex items-center gap-4 p-4 animate-pop" style="animation-delay: {{ loop.index0 * 80 }}ms">
+        <span class="svc svc-{{ svc }} flex h-9 w-9 items-center justify-center rounded-xl font-mono text-sm font-bold">{{ loop.index }}</span>
+        <div><p class="font-semibold">{{ title }}</p><p class="text-slate-500 dark:text-slate-400">{{ text }}</p></div>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+
+<section class="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 class="text-2xl font-bold tracking-tight">Produkty</h2>
+      <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Stany magazynowe pochodzą z serwisu <span class="font-mono">inventory</span> i zmieniają się wraz z rezerwacjami.</p>
+    </div>
+    <a href="/koszyk" class="btn-secondary">{{ icon("cart", "h-4 w-4") }}Przejdź do koszyka</a>
+  </div>
+  {% if error %}
+  <div role="alert" class="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">{{ error }}</div>
+  {% endif %}
+  <div class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+    {% for p in products %}
+    <article class="card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-md">
+      <div class="flex h-36 items-center justify-center bg-gradient-to-br from-slate-100 to-slate-50 text-6xl transition group-hover:scale-[1.02] dark:from-slate-800 dark:to-slate-900 emoji" aria-hidden="true">{{ p.emoji }}</div>
+      <div class="flex flex-1 flex-col p-4">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ p.category }}</p>
+        <h3 class="mt-1 font-semibold leading-snug">{{ p.name }}</h3>
+        <p class="mt-1.5 line-clamp-2 text-sm text-slate-600 dark:text-slate-300">{{ p.description }}</p>
+        <div class="mt-auto flex items-end justify-between gap-2 pt-4">
+          <div>
+            <p class="text-lg font-bold">{{ p.price_minor | pln }}</p>
+            <p class="text-xs {{ 'text-rose-600 dark:text-rose-400 font-semibold' if p.stock <= 3 else 'text-slate-500 dark:text-slate-400' }}">
+              {% if p.stock == 0 %}brak w magazynie{% elif p.stock <= 3 %}zostały {{ p.stock }} szt.{% else %}dostępne: {{ p.stock }} szt.{% endif %}
+            </p>
+          </div>
+          <form hx-post="/koszyk/dodaj" hx-target="#toasts" hx-swap="beforeend" method="post" action="/koszyk/dodaj">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="sku" value="{{ p.sku }}">
+            <button class="btn-primary btn-sm" aria-label="Dodaj {{ p.name }} do koszyka">{{ icon("cart", "h-4 w-4") }}Do koszyka</button>
+          </form>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

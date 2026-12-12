@@ -1,0 +1,13 @@
+{
+  "name": "orderflow-assets",
+  "private": true,
+  "description": "Front-end build only: Tailwind CSS and htmx (built inside the Docker image).",
+  "scripts": {
+    "build": "tailwindcss -i src/orderflow/web/static/src/app.css -o src/orderflow/web/static/app.css --minify && node -e \"require('fs').copyFileSync('node_modules/htmx.org/dist/htmx.min.js','src/orderflow/web/static/htmx.min.js')\""
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5",
+    "htmx.org": "2.0.11"
+  }
+}

@@ -1,0 +1,73 @@
+{% macro icon(name, cls="h-5 w-5") -%}
+<svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == "cart" -%}<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3h2.6l2.4 12.2a1.5 1.5 0 0 0 1.5 1.3h8.8a1.5 1.5 0 0 0 1.5-1.2L21 7H6"/>
+{%- elif name == "moon" -%}<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
+{%- elif name == "sun" -%}<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/>
+{%- elif name == "bolt" -%}<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>
+{%- elif name == "play" -%}<path d="M7 4.5v15l12-7.5-12-7.5z"/>
+{%- elif name == "arrow" -%}<path d="M5 12h14m-6-6 6 6-6 6"/>
+{%- elif name == "check" -%}<path d="m5 12 5 5 9-10"/>
+{%- elif name == "x" -%}<path d="M6 6l12 12M18 6 6 18"/>
+{%- elif name == "mail" -%}<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/>
+{%- elif name == "card" -%}<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>
+{%- elif name == "box" -%}<path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8"/>
+{%- elif name == "github" -%}<path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/>
+{%- endif -%}
+</svg>
+{%- endmacro %}
+
+{% macro status_pill(status) -%}
+{% set label, tone = STATUS.get(status, (status, "slate")) %}
+<span class="pill
+  {%- if tone == 'emerald' %} bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-400/30
+  {%- elif tone == 'rose' %} bg-rose-50 text-rose-700 ring-rose-600/20 dark:bg-rose-950 dark:text-rose-300 dark:ring-rose-400/30
+  {%- elif tone == 'amber' %} bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-400/30
+  {%- else %} bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-950 dark:text-sky-300 dark:ring-sky-400/30{% endif %}">
+  {% if status in ("pending", "awaiting_payment") %}<span class="relative flex h-2 w-2"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-60"></span><span class="relative inline-flex h-2 w-2 rounded-full bg-current"></span></span>{% endif %}
+  {{ label }}
+</span>
+{%- endmacro %}
+
+{% macro flow_diagram(dom_id) -%}
+{# Hub-and-spoke diagram: services around the broker. app.js animates events along the edges. #}
+<svg id="{{ dom_id }}" class="flow h-auto w-full" viewBox="0 0 820 380" role="img" aria-label="Przepływ zdarzeń między serwisami przez RabbitMQ">
+  <g class="edges">
+    <path class="edge" data-edge="orders" data-dir="in" d="M195 190 H335"/>
+    <path class="edge" data-edge="inventory" data-dir="out" d="M485 175 C560 175 560 70 625 70"/>
+    <path class="edge" data-edge="payments" data-dir="out" d="M485 190 H625"/>
+    <path class="edge" data-edge="notifications" data-dir="out" d="M485 205 C560 205 560 310 625 310"/>
+    <path class="edge edge-dash" data-edge="dlq" data-dir="out" d="M410 222 V290"/>
+  </g>
+  {% set nodes = [
+    ("orders", 25, 160, "orders", "zamówienia · FastAPI"),
+    ("inventory", 625, 40, "inventory", "magazyn · FastAPI"),
+    ("payments", 625, 160, "payments", "płatności · FastAPI"),
+    ("notifications", 625, 280, "notifications", "e-maile · FastAPI"),
+  ] %}
+  {% for key, x, y, name, sub in nodes %}
+  <g class="node svc-{{ key }}" data-node="{{ key }}" data-x="{{ x }}" data-y="{{ y }}" transform="translate({{ x }} {{ y }})">
+    <rect class="ring" x="-4" y="-4" width="178" height="68" rx="16"/>
+    <rect class="box" width="170" height="60" rx="13"/>
+    <rect class="bar" x="0" y="14" width="4" height="32" rx="2"/>
+    <text class="name" x="18" y="27">{{ name }}</text>
+    <text class="sub" x="18" y="45">{{ sub }}</text>
+    <text class="badge" x="156" y="22" text-anchor="end" data-badge></text>
+  </g>
+  {% endfor %}
+  <g class="node svc-broker" data-node="broker" data-x="335" data-y="158" transform="translate(335 158)">
+    <rect class="ring" x="-4" y="-4" width="158" height="72" rx="16"/>
+    <rect class="box" width="150" height="64" rx="13"/>
+    <rect class="bar" x="0" y="16" width="4" height="32" rx="2"/>
+    <text class="name" x="18" y="29">RabbitMQ</text>
+    <text class="sub" x="18" y="47">orderflow.events</text>
+    <text class="badge" x="136" y="22" text-anchor="end" data-badge></text>
+  </g>
+  <g class="node svc-web" data-node="dlq" data-x="350" data-y="290" transform="translate(350 290)">
+    <rect class="ring" x="-4" y="-4" width="128" height="52" rx="14"/>
+    <rect class="box" width="120" height="44" rx="11" stroke-dasharray="4 4"/>
+    <text class="name" x="60" y="20" text-anchor="middle" style="font-size:13px">retry · DLQ</text>
+    <text class="sub" x="60" y="35" text-anchor="middle" data-dlq-count>kolejki opóźnień</text>
+  </g>
+  <g class="dots"></g>
+</svg>
+{%- endmacro %}
