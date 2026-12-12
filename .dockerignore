@@ -1,0 +1,16 @@
+.venv
+.git
+.idea
+node_modules
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+docs
+tests
+deploy
+.env
+.env.*
+src/orderflow/web/static/app.css
+src/orderflow/web/static/htmx.min.js

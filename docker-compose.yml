@@ -1,4 +1,4 @@
-# Local run of the whole system: docker compose up --build  ->  http://localhost:8000
+# Local run of the whole system: docker compose up --build  ->  http://localhost:8090
 # RabbitMQ management UI: http://localhost:15673 (guest/guest), Postgres: localhost:5435.
 
 x-service: &service
@@ -71,7 +71,7 @@ services:
   web:
     <<: *service
     command: ["sh", "-c", "orderflow migrate web && exec orderflow serve web"]
-    ports: ["8000:8000"]
+    ports: ["8090:8000"]
     environment:
       <<: *env
       ORDERFLOW_DATABASE_URL: postgresql+asyncpg://orderflow_web:orderflow_web@postgres:5432/orderflow_web
